@@ -57,7 +57,6 @@ fn warm_thread_drops_unbound_and_previous_turn_events() {
 /// across turns on a persistent thread, overrides Codex's heavy coding base instructions with
 /// BUA Dive's compact `SYSTEM_PROMPT`, streams live deltas, and supports instant `turn/interrupt`.
 pub struct WarmCodexClient {
-    #[cfg(target_os = "linux")]
     pub(crate) isolated: bool,
     cwd: PathBuf,
     stdin: Arc<Mutex<ChildStdin>>,
@@ -73,7 +72,6 @@ pub struct WarmCodexClient {
     standby_thread: Arc<Mutex<Option<StandbyThread>>>,
 }
 
-#[cfg(target_os = "linux")]
 fn isolated_thread_config(config: &Value, skills: &Value) -> Result<Value> {
     // An empty map merges with the user's entries. Override every server explicitly.
     let servers = config.pointer("/config/mcp_servers").and_then(Value::as_object)
@@ -98,7 +96,6 @@ fn isolated_thread_config(config: &Value, skills: &Value) -> Result<Value> {
 }
 
 impl WarmCodexClient {
-    #[cfg(target_os = "linux")]
     pub(crate) async fn connect_isolated(account: Option<uuid::Uuid>) -> Result<Self> {
         // Keep the user's existing login, model cache and managed policies. Do not retry
         // without these flags on older CLIs that do not support them.
@@ -373,7 +370,6 @@ impl WarmCodexClient {
         });
 
         let client = Self {
-            #[cfg(target_os = "linux")]
             isolated: false,
             cwd,
             stdin,
@@ -502,7 +498,6 @@ impl WarmCodexClient {
         if !model.is_empty() && model != "default" {
             params["model"] = json!(model);
         }
-        #[cfg(target_os = "linux")]
         if self.isolated {
             // Refresh at thread creation, including standby threads, so newly installed
             // extensions never slip into a reused app-server process.
@@ -920,7 +915,7 @@ mod tests {
     }
 }
 
-#[cfg(all(test, target_os = "linux"))]
+#[cfg(test)]
 #[test]
 fn isolated_thread_disables_each_inherited_server_and_skill_without_forwarding_secrets() {
     let servers = json!({"config": {"mcp_servers": {

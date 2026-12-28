@@ -12,7 +12,6 @@ use tokio::sync::{mpsc, Notify};
 
 #[derive(Debug, Clone, Default)]
 pub struct CliTurnOptions {
-    #[cfg(target_os = "linux")]
     pub isolated: bool,
     /// For session-capable CLIs like Grok (`--session-id` / `--resume`) and OpenCode (`--session`):
     /// `(session_id, is_resume)`.
@@ -82,7 +81,6 @@ pub async fn run_cli_turn_with_opts(
     let mut args: Vec<String> = Vec::new();
     match kind {
         ProviderKind::Codex => {
-            #[cfg(target_os = "linux")]
             anyhow::ensure!(!opts.isolated, "CLI isolation requires Codex app-server");
             args.extend([
                 "exec".into(),
@@ -105,7 +103,6 @@ pub async fn run_cli_turn_with_opts(
             args.push("-".into());
         }
         ProviderKind::Claude => {
-            #[cfg(target_os = "linux")]
             if opts.isolated {
                 args.push("--safe-mode".into());
             }

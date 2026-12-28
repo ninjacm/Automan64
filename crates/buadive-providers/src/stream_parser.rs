@@ -13,7 +13,6 @@ pub struct StreamedAction {
     pub is_consequential: bool,
 }
 
-#[cfg(target_os = "linux")]
 impl StreamedAction {
     /// Syntax only. The caller must separately authorize gameplay and recheck
     /// the live foreground window, intent and cancellation for every press.
@@ -50,7 +49,6 @@ enum StreamMode {
 /// Enforces bounded buffer size, tool allowlist, required-arg validation, monotonic sequence
 /// numbers, and rejects conflicting sequences or trailing prose after a terminal action.
 pub struct StreamingActionParser {
-    #[cfg(target_os = "linux")]
     cli_step: Option<ObjectScan>,
     buffer: String,
     mode: StreamMode,
@@ -72,7 +70,6 @@ impl Default for StreamingActionParser {
 impl StreamingActionParser {
     pub fn new() -> Self {
         Self {
-            #[cfg(target_os = "linux")]
             cli_step: None,
             buffer: String::new(),
             mode: StreamMode::Undecided,
@@ -88,7 +85,6 @@ impl StreamingActionParser {
 
     /// CLI early execution accepts only a top-level steps array. Other replies
     /// are still handled by the normal buffered decision parser.
-    #[cfg(target_os = "linux")]
     pub fn steps_first() -> Self {
         Self { cli_step: Some(ObjectScan::default()), thought_emitted: true, ..Self::new() }
     }
@@ -160,7 +156,6 @@ impl StreamingActionParser {
         if !matches!(self.mode, StreamMode::Undecided) {
             return;
         }
-        #[cfg(target_os = "linux")]
         if self.cli_step.is_some() {
             // Never scan prose, a quoted example or a thought for tool names.
             let Some(rest) = self.buffer.trim_start().strip_prefix('{')
@@ -315,7 +310,6 @@ impl StreamingActionParser {
         loop {
             let rest = &self.buffer[self.scan_pos..];
             let trimmed = rest.trim_start_matches([' ', '\t', '\r', '\n', ',']);
-            #[cfg(target_os = "linux")]
             if self.cli_step.is_some() {
                 if trimmed.is_empty() || trimmed.starts_with(']') {
                     return;
@@ -345,15 +339,11 @@ impl StreamingActionParser {
             }
             // CLI deltas often split even a single key over several chunks.
             // Scan only new bytes, and emit the object before the next comma.
-            #[cfg(target_os = "linux")]
             let end = match self.cli_step.as_mut() {
                 Some(scan) => scan.advance(rest),
                 None => find_complete_json_object(rest),
             };
-            #[cfg(not(target_os = "linux"))]
-            let end = find_complete_json_object(rest);
             let Some(end) = end else {
-                #[cfg(target_os = "linux")]
                 if self.cli_step.is_some() && rest.len() > MAX_STREAM_RECORD_BYTES {
                     self.failed = true;
                     out.push(StreamParseEvent::Rejected {
@@ -397,7 +387,6 @@ impl StreamingActionParser {
             });
             return;
         };
-        #[cfg(target_os = "linux")]
         if let Some(scan) = &mut self.cli_step {
             // serde_json::Value keeps the last duplicate field. Do not act on
             // an ambiguous tool or key. Only args may contain an object here.
@@ -768,7 +757,6 @@ struct ObjectScan {
     depth: usize,
     quoted: bool,
     escaped: bool,
-    #[cfg(target_os = "linux")]
     fields: usize,
 }
 
@@ -784,7 +772,6 @@ impl ObjectScan {
                 b'\\' if self.quoted => self.escaped = true,
                 b'"' => self.quoted = !self.quoted,
                 _ if self.quoted => {}
-                #[cfg(target_os = "linux")]
                 b':' if self.depth <= 2 => self.fields += 1,
                 b'{' => self.depth += 1,
                 b'}' => {
@@ -818,7 +805,6 @@ fn extract_thought_field(raw: &str) -> Option<String> {
 
 #[cfg(test)]
 mod tests {
-    #[cfg(target_os = "linux")]
     #[test]
     fn cli_repeated_keys_and_frame_keep_their_order_at_every_split() {
         let steps = [
@@ -858,7 +844,6 @@ mod tests {
         }
     }
 
-    #[cfg(target_os = "linux")]
     #[test]
     fn cli_directions_exclude_shortcuts_drop_typing_holds_and_target_overrides() {
         for args in [
@@ -875,7 +860,6 @@ mod tests {
         }
     }
 
-    #[cfg(target_os = "linux")]
     #[test]
     fn cli_fragmented_nested_values_do_not_hide_or_invent_directions() {
         let batch = r#"{"steps":[{"tool":"screenshot","args":{"region":[1,2,3,4],"note":"a \"}: { \\","extra":{"n":1}}},{"tool":"hotkey","args":{"keys":"left"}}]}"#;
@@ -885,7 +869,6 @@ mod tests {
             if frame.step.tool == "screenshot" && !frame.is_game_direction() && key.is_game_direction()));
     }
 
-    #[cfg(target_os = "linux")]
     #[test]
     fn cli_dispatches_only_complete_steps_across_arbitrary_chunk_boundaries() {
         let mut parser = StreamingActionParser::steps_first();
@@ -902,7 +885,6 @@ mod tests {
         assert!(!parser.has_failed());
     }
 
-    #[cfg(target_os = "linux")]
     #[test]
     fn cli_never_dispatches_from_a_thought_example_or_sparse_plan() {
         for response in [

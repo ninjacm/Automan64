@@ -7,3 +7,5 @@ Thumbs.db
 .env
 config.local.json
 artifacts/
+__pycache__/
+*.pyc

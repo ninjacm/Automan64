@@ -126,7 +126,6 @@ impl ProviderKind {
         )
     }
 
-    #[cfg(target_os = "linux")]
     pub fn supports_cli_isolation(&self) -> bool {
         matches!(self, Self::Codex | Self::Claude)
     }
@@ -601,9 +600,17 @@ pub struct AppConfig {
     #[serde(default)]
     pub codex_fast: bool,
     /// Disable skills and MCP only for Codex CLI and Claude Code sessions launched by BUA Dive.
-    #[cfg(target_os = "linux")]
     #[serde(default)]
     pub cli_isolation: bool,
+    /// Enable local sub-1B CPU reflex model (`Dive-Reflex-0.6B`) before cloud LLM calls when installed.
+    #[serde(default)]
+    pub local_reflex_enabled: bool,
+    /// Real-time low-latency profile (0ms cursor glide, steps-first streaming, zero precautionary waits).
+    #[serde(default)]
+    pub realtime_mode: bool,
+    /// Allow guarded reversible navigation (`open_url`/`switch_tab`/`open_app`) from non-hedged cloud thought streams.
+    #[serde(default)]
+    pub speculative_thought_nav: bool,
     /// Zero uses the no-progress guard. Positive custom values remain hard turn limits.
     pub max_steps: usize,
     pub animate_cursor: bool,
@@ -681,8 +688,10 @@ impl Default for AppConfig {
             model: "gemini-helium".to_string(),
             reasoning_effort: ReasoningEffort::Low,
             codex_fast: false,
-            #[cfg(target_os = "linux")]
             cli_isolation: false,
+            local_reflex_enabled: false,
+            realtime_mode: false,
+            speculative_thought_nav: false,
             max_steps: 0,
             animate_cursor: true,
             cursor_glide_ms: 180,
@@ -721,7 +730,6 @@ impl AppConfig {
         self.provider == ProviderKind::Codex && self.codex_fast
     }
 
-    #[cfg(target_os = "linux")]
     pub fn cli_isolation_enabled(&self) -> bool {
         self.provider.supports_cli_isolation() && self.cli_isolation
     }
@@ -1009,7 +1017,6 @@ mod tests {
         assert!(serde_json::from_value::<AppConfig>(saved).unwrap().codex_fast);
     }
 
-    #[cfg(target_os = "linux")]
     #[test]
     fn cli_isolation_is_opt_in_for_new_and_existing_profiles() {
         let mut old = serde_json::to_value(AppConfig::default()).unwrap();
@@ -1019,7 +1026,6 @@ mod tests {
         assert!(!cfg.cli_isolation);
     }
 
-    #[cfg(target_os = "linux")]
     #[test]
     fn cli_isolation_survives_reload_and_only_applies_to_codex_and_claude() {
         let cfg = AppConfig { cli_isolation: true, ..AppConfig::default() };

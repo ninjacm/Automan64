@@ -809,17 +809,16 @@ impl CompanionState {
 
     fn prewarm_selected_provider(&self) {
         let Some(ref deps) = self.deps else { return };
-        let providers = deps.harness.providers.for_account(self.cfg_snapshot.account_id(&self.cfg_snapshot.provider));
-        #[cfg(target_os = "linux")]
-        let providers = providers.with_cli_isolation(self.cfg_snapshot.cli_isolation_enabled());
+        let providers = deps
+            .harness
+            .providers
+            .for_account(self.cfg_snapshot.account_id(&self.cfg_snapshot.provider))
+            .with_cli_isolation(self.cfg_snapshot.cli_isolation_enabled());
         let kind = self.cfg_snapshot.provider.clone();
         let model = self.cfg_snapshot.model.clone();
         let effort = self.cfg_snapshot.reasoning_effort;
-        #[cfg(target_os = "linux")]
         let prompt = buadive_agent::harness::standby_system_prompt(&self.cfg_snapshot);
         deps.runtime.spawn(async move {
-            #[cfg(not(target_os = "linux"))]
-            let prompt = buadive_agent::system_prompt();
             let _ = providers
                 .warm_up_session(kind, &model, effort, &prompt)
                 .await;
@@ -2405,7 +2404,6 @@ fn build_models_pane(s: &CompanionState, k: &Kit, #[cfg(target_os = "linux")] st
                 k,
             ));
         }
-        #[cfg(target_os = "linux")]
         if s.cfg_snapshot.provider.supports_cli_isolation() {
             has_options = true;
             options = options.child(toggle_row(

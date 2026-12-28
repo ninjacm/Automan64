@@ -59,7 +59,6 @@ impl LiveClaudeProcess {
         let args = build_claude_stream_args(model, effort);
         let arg_refs: Vec<&str> = args.iter().map(String::as_str).collect();
         let mut cmd = spawn_cli_command(exe, &arg_refs);
-        #[cfg(target_os = "linux")]
         if client.isolated {
             cmd.arg("--safe-mode");
         }
@@ -180,7 +179,6 @@ pub struct WarmClaudeClient {
     exe: PathBuf,
     account: Option<uuid::Uuid>,
     use_env: bool,
-    #[cfg(target_os = "linux")]
     pub(crate) isolated: bool,
     active: Arc<Mutex<Option<LiveClaudeProcess>>>,
     standby: Arc<Mutex<Option<LiveClaudeProcess>>>,
@@ -198,7 +196,6 @@ impl WarmClaudeClient {
             exe,
             account,
             use_env: true,
-            #[cfg(target_os = "linux")]
             isolated: false,
             active: Arc::new(Mutex::new(None)),
             standby: Arc::new(Mutex::new(None)),
@@ -206,7 +203,6 @@ impl WarmClaudeClient {
         })
     }
 
-    #[cfg(target_os = "linux")]
     pub(crate) fn with_isolation(mut self, isolated: bool) -> Self {
         self.isolated = isolated;
         self
@@ -218,7 +214,6 @@ impl WarmClaudeClient {
             exe,
             account: None,
             use_env: false,
-            #[cfg(target_os = "linux")]
             isolated: false,
             active: Arc::new(Mutex::new(None)),
             standby: Arc::new(Mutex::new(None)),

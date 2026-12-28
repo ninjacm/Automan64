@@ -4,7 +4,6 @@ use crate::executor::ToolExecutor;
 use crate::gate::{ActionKey, DispatchCheck, ExecutionGate, GateVerdict, WindowBinding};
 use crate::lens_flow::resolve_lens_selection;
 use crate::prepare::SessionPreparer;
-use crate::prompt::system_prompt;
 use crate::task_record::{SendAuthVerdict, TaskRecord};
 use crate::verify::VerificationTracker;
 use anyhow::Result;
@@ -232,9 +231,7 @@ impl AgentHarness {
     /// readiness on mic activation or filler speech ("Uh, can you...") with zero planning turns.
     pub async fn prepare_for_activation(&self, cfg: &AppConfig) {
         let account = cfg.account_id(&cfg.provider);
-        let providers = self.providers.for_account(account);
-        #[cfg(target_os = "linux")]
-        let providers = providers.with_cli_isolation(cfg.cli_isolation_enabled());
+        let providers = self.providers.for_account(account).with_cli_isolation(cfg.cli_isolation_enabled());
         let ctx = self
             .preparer
             .prepare_concurrent(
@@ -625,9 +622,7 @@ impl AgentHarness {
         let mut committed_prefix = String::new();
 
         let account = cfg.account_id(&cfg.provider);
-        let providers = self.providers.for_account(account);
-        #[cfg(target_os = "linux")]
-        let providers = providers.with_cli_isolation(cfg.cli_isolation_enabled());
+        let providers = self.providers.for_account(account).with_cli_isolation(cfg.cli_isolation_enabled());
         let model_signature = format!(
             "{}:{}:{}:{account:?}",
             cfg.provider.id(),
@@ -991,11 +986,8 @@ impl AgentHarness {
                 let warm_kind = cfg.provider.clone();
                 let warm_model = cfg.model.clone();
                 let warm_effort = cfg.reasoning_effort;
-                #[cfg(target_os = "linux")]
                 let prompt = standby_system_prompt(&cfg);
                 tokio::spawn(async move {
-                    #[cfg(not(target_os = "linux"))]
-                    let prompt = system_prompt();
                     let _ = warm_providers
                         .warm_up_session(warm_kind, &warm_model, warm_effort, &prompt)
                         .await;
@@ -2518,8 +2510,7 @@ impl AgentHarness {
             }
             // Honor the user's chosen reasoning effort directly (no silent Low -> Medium slowdown!).
             let turn_effort = cfg.reasoning_effort;
-            let native_form = cfg.provider == buadive_core::ProviderKind::Antigravity
-                && pending_images.is_empty() && last_snap.as_ref().is_some_and(|snap| {
+            let native_form = pending_images.is_empty() && last_snap.as_ref().is_some_and(|snap| {
                     let goal = input.text.to_ascii_lowercase();
                     !snap.nodes.iter().any(|n| n.role == "doc")
                         && snap.nodes.iter().any(|n| matches!(n.role.as_str(), "edit"|"chk"|"combo"))
@@ -2573,6 +2564,20 @@ impl AgentHarness {
                 turn_prompt.push_str("\nAn identical frame was omitted. Reuse the previous image in this context.\n");
             }
             saw_visual_on_last_turn = requested > 0;
+            let lazy_addendum = if !native_form && !paint_plan && !reviewing_paint {
+                let (p, t) = last_snap
+                    .as_ref()
+                    .map(|s| (s.window.process_name.as_str(), s.window.title.as_str()))
+                    .unwrap_or(("", ""));
+                crate::prompt::lazy_app_addendum(p, t, &input.text)
+            } else {
+                String::new()
+            };
+            if !lazy_addendum.is_empty() {
+                turn_prompt.push('\n');
+                turn_prompt.push_str(&lazy_addendum);
+                turn_prompt.push('\n');
+            }
             let req = TurnRequest {
                 system_prompt: if native_form {
                     crate::prompt::controls_prompt().to_string()
@@ -2581,7 +2586,7 @@ impl AgentHarness {
                 } else if paint_plan {
                     crate::prompt::PAINT_PLAN.to_string()
                 } else {
-                    let base = model_profile.build_system_prompt(system_prompt());
+                    let base = model_profile.build_system_prompt(crate::prompt::core_system_prompt());
                     if cfg.shows_answers_on_screen() { base + crate::prompt::ON_SCREEN_ANSWERS } else { base }
                 },
                 prompt: turn_prompt,
@@ -2618,8 +2623,15 @@ impl AgentHarness {
             let stream_answer = !spoken && cfg.shows_answers_on_screen() && input.is_final && !continuous_mode
                 && !last_snap.as_ref().is_some_and(|s| should_reject_premature_chess_done(s, &input.text));
             let (stream_act_tx, mut stream_act_rx) = mpsc::unbounded_channel::<buadive_providers::StreamedAction>();
-            #[cfg(target_os = "linux")]
-            let steps_first = matches!(cfg.provider, buadive_core::ProviderKind::Codex | buadive_core::ProviderKind::Claude);
+            let steps_first = matches!(
+                cfg.provider,
+                buadive_core::ProviderKind::Codex
+                    | buadive_core::ProviderKind::Claude
+                    | buadive_core::ProviderKind::Antigravity
+                    | buadive_core::ProviderKind::OpenAiByok
+                    | buadive_core::ProviderKind::AnthropicByok
+                    | buadive_core::ProviderKind::GeminiByok
+            );
             #[cfg(target_os = "linux")]
             let mut preflight = last_snap.as_ref().filter(|s| stream_enabled && steps_first && model_ready
                 && pinned_hwnd.is_none() && crate::linux_gameplay::blocks_requested(&input)
@@ -2631,10 +2643,7 @@ impl AgentHarness {
             let stream_watcher = tokio::spawn(async move {
                 let mut json = String::new();
                 let mut answer = String::new();
-                #[cfg(target_os = "linux")]
                 let mut parser = if steps_first { StreamingActionParser::steps_first() } else { StreamingActionParser::new() };
-                #[cfg(not(target_os = "linux"))]
-                let mut parser = StreamingActionParser::new();
                 let mut first_out = false;
                 let mut first_cmd = false;
                 while let Some(d) = delta_rx.recv().await {
@@ -6357,14 +6366,13 @@ fn mentions_problem(summary: &str) -> bool {
 }
 
 /// Match the normal turn instructions so the first turn can reuse the standby thread.
-#[cfg(target_os = "linux")]
 pub fn standby_system_prompt(cfg: &AppConfig) -> String {
     build_turn_system_prompt(cfg, &cfg.model, cfg.reasoning_effort)
 }
 
 fn build_turn_system_prompt(cfg: &AppConfig, model: &str, effort: buadive_core::ReasoningEffort) -> String {
     let base = crate::model_profile::ModelPromptProfile::for_model(&cfg.provider, model, effort)
-        .build_system_prompt(system_prompt());
+        .build_system_prompt(crate::prompt::core_system_prompt());
     if cfg.shows_answers_on_screen() {
         base + crate::prompt::ON_SCREEN_ANSWERS
     } else {

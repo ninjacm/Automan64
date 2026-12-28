@@ -12,7 +12,6 @@ use tokio::sync::watch;
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
 pub struct ReadinessKey {
     pub codex_fast: bool,
-    #[cfg(target_os = "linux")]
     pub isolated: bool,
     pub provider: ProviderKind,
     pub account_id: Option<uuid::Uuid>,
@@ -33,7 +32,6 @@ impl ReadinessKey {
     ) -> Self {
         Self {
             codex_fast: false,
-            #[cfg(target_os = "linux")]
             isolated: false,
             endpoint_fingerprint: endpoint_fingerprint(&provider, byok),
             provider,
