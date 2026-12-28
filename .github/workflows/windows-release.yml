@@ -1,4 +1,4 @@
-name: Publish BUA Dive for Windows
+name: Publish Automan64 for Windows
 on:
   workflow_dispatch:
 
